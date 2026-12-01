@@ -75,6 +75,15 @@ class UniversalLockTests(unittest.TestCase):
         self.assertEqual("colorama" in selected("win32"), HAS_COLORAMA)
         self.assertNotIn("colorama", selected("linux"))
 
+    def test_universal_lock_cross_interpreter_projection(self):
+        for version in ("3.11", "3.12", "3.13", "3.14", "3.15"):
+            with self.subTest(version=version):
+                self.assertIn("colorama", selected("win32", version))
+                self.assertNotIn("colorama", selected("linux", version))
+                self.assertNotIn("uvloop", selected("cygwin", version))
+                self.assertNotIn("uvloop", selected("linux", version, "PyPy"))
+                self.assertIn("uvloop", selected("linux", version))
+
     def test_httpx2_browser_transport_is_platform_qualified(self):
         self.assertEqual("httpx2-jsfetch" in selected("emscripten"), HAS_JSFETCH)
         self.assertNotIn("httpx2-jsfetch", selected("emscripten", "3.11"))
