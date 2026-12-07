@@ -84,6 +84,13 @@ class UniversalLockTests(unittest.TestCase):
                 self.assertNotIn("uvloop", selected("linux", version, "PyPy"))
                 self.assertIn("uvloop", selected("linux", version))
 
+    def test_macos_projection_preserves_platform_bound_dependencies(self):
+        for version in ("3.11", "3.12", "3.13", "3.14", "3.15"):
+            with self.subTest(version=version):
+                self.assertIn("uvloop", selected("darwin", version))
+                self.assertNotIn("uvloop", selected("darwin", version, "PyPy"))
+                self.assertNotIn("colorama", selected("darwin", version))
+
     def test_httpx2_browser_transport_is_platform_qualified(self):
         self.assertEqual("httpx2-jsfetch" in selected("emscripten"), HAS_JSFETCH)
         self.assertNotIn("httpx2-jsfetch", selected("emscripten", "3.11"))
