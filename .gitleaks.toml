@@ -1,0 +1,14 @@
+title = "Ayllu Gitleaks policy"
+
+[allowlist]
+description = "The decision receipts contain non-secret SHA-256 key fingerprints. They are identifiers, not credentials."
+paths = [
+  '''^ayllu/decisions/2026-07-21-groundtruth-check\.json$''',
+  '''^ayllu/decisions/2026-07-21-key-identification\.json$''',
+  '''^ayllu/decisions/2026-07-21-post-rebuild-continuity\.json$''',
+  '''^ayllu/decisions/2026-07-21-inaugural-charter\.json$'''
+]
+regexTarget = "match"
+regexes = [
+  '''key_fingerprint_sha256"\s*:\s*"[0-9a-f]{64}"'''
+]
