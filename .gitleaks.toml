@@ -1,4 +1,12 @@
+# Ayllu gitleaks baseline v3 (drain lap 2026-12-11).
+# Correct gitleaks v8.21.2 schema: singular [allowlist] + [extend] useDefault = true
+# (default rules stay ACTIVE; previously this baseline was dead weight - the docker
+# workflow never passed --config). Allowlist content preserved verbatim.
+
 title = "Ayllu Gitleaks policy"
+
+[extend]
+useDefault = true
 
 [allowlist]
 description = "The decision receipts contain non-secret SHA-256 key fingerprints. They are identifiers, not credentials."
