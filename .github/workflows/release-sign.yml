@@ -7,6 +7,10 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Default read-only access; only the signing job has a scoped write grant.
+permissions:
+  contents: read
+
 concurrency:
   group: release-sign-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: false
