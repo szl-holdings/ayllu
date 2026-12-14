@@ -41,6 +41,10 @@ Explore an eleven-seat software council, a legal-matter workspace and memory exp
 
 [Explore in Command Lab](https://huggingface.co/spaces/SZLHOLDINGS/szl-command-lab) · [Build](https://github.com/szl-holdings/ayllu) · [Evidence](https://github.com/szl-holdings/ayllu/blob/55178e2edc6dc11edfe40065f88d4c9cda33b004/README.md)
 
+## Scope and data boundary
+
+The documented scope is an eleven-seat agent council, a legal-matter workspace, and memory experiments with explicit evidence and action boundaries. The excerpt does not establish a clinical designation or data-acceptance policy. Non-clinical status, synthetic-only status, and claims of no PHI or no patient data are UNKNOWN.
+
 ## Before you use it
 
 - The eleven seats are roles on one routed backend, not eleven separately trained models.
@@ -50,6 +54,14 @@ Explore an eleven-seat software council, a legal-matter workspace and memory exp
 ## Run and verify
 
 Python 3.11 or newer. CI runs 3.12 and the Space image's 3.15.
+
+## What this is NOT
+
+- The eleven seats are not eleven separately trained models; they are roles on one routed backend.
+- Live output is not available without a reachable configured backend. With no backend configured, every seat answers SOFTWARE, labeled so; missing dependencies remain SOFTWARE or UNAVAILABLE, and model output remains unverified.
+- Receipts remain UNSIGNED unless a Cosign signer is injected. The verifier does not check signatures or the SHA3-256 digest.
+- Λ is not presented as proven; it remains Conjecture 1.
+- Protected state changes are not single-person actions; they retain two-person attestation and Human Lock. Backend and action admission remain separate.
 
 ```bash
 python -m venv .venv
