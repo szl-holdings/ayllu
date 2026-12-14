@@ -3,8 +3,8 @@
 # packages mirror the `test` extra in pyproject.toml. After editing, recompile with:
 #   uv pip compile --universal --generate-hashes --python-version 3.12 requirements/ci/test.in -o requirements/ci/test.txt
 # Dependabot (pip, /requirements/ci) keeps the pins and hashes current.
-fastapi>=0.165.1
-uvicorn[standard]>=0.32.0
+fastapi>=0.167.0
+uvicorn[standard]>=0.56.0
 httpx>=0.29.0
 pytest>=8.0
 pyyaml>=6.0.4
