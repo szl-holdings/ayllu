@@ -77,9 +77,9 @@ def space_origin(space: str) -> str:
 
 def hub_head(fetch: Fetch, space: str) -> str:
     body = fetch_json(fetch, f"{HUB}/api/spaces/{space}/revision/main")
-    sha = str((body or {}).get("sha") or "")
-    if not SHA40.match(sha):
-        raise ContractError(f"Hub revision/main for {space} has no 40-hex sha: {sha!r}")
+    sha = body.get("sha") if isinstance(body, dict) else None
+    if not isinstance(sha, str) or not SHA40.fullmatch(sha) or sha == "0"*40:
+        raise ContractError(f"Hub revision/main for {space} has no nonzero 40-hex sha")
     return sha
 
 
@@ -143,7 +143,9 @@ def cmd_contract(args: argparse.Namespace, fetch: Fetch) -> int:
 def build_receipt(
     fetch: Fetch,
     *,
-    manifest: dict[str, Any],
+    manifest: dict[str, Any] | None,
+    deploy_result: str,
+    manifest_download_result: str,
     space: str,
     github_repo: str,
     source_sha: str,
@@ -156,22 +158,82 @@ def build_receipt(
     now: Callable[[], str] | None = None,
 ) -> dict[str, Any]:
     failures: list[str] = []
+    allowed_results = {"success", "failure", "cancelled", "skipped"}
+    deploy_result = deploy_result if isinstance(deploy_result, str) and deploy_result in allowed_results else "unknown"
+    manifest_download_result = manifest_download_result if isinstance(manifest_download_result, str) and manifest_download_result in allowed_results else "unknown"
+    created_oid = hub_oid = ""
+    new_commit = False
+    commit_title = stage = runtime_sha = None
+    healthz_url = space_origin(space) + REQUIRED_SMOKE
+    healthz_http = 0
+    provider_observation_attempted = False
+    files_deployed = pruned = None
 
-    created_oid = str(manifest.get("hf_commit_oid") or "").lower()
-    if not SHA40.match(created_oid):
-        failures.append("manifest.hf_commit_oid is not a 40-hex commit sha")
+    def finish() -> dict[str, Any]:
+        stamp = now() if now else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return {
+            "schema": "szl.hf-space-deploy-receipt/v1",
+            "ts": stamp,
+            "github_repo": github_repo,
+            "source_sha": source_sha,
+            "hf_repo": space,
+            "auth": auth,
+            "lock": lock,
+            "deploy_result": deploy_result,
+            "manifest_download_result": manifest_download_result,
+            "provider_observation_attempted": provider_observation_attempted,
+            "hub_oid_before": hub_oid_before or None,
+            "created_oid": created_oid or None,
+            "hub_oid": hub_oid or None,
+            "hub_oid_equals_created_oid": bool(hub_oid) and hub_oid == created_oid,
+            "new_commit": new_commit,
+            "hub_commit_title": commit_title,
+            "runtime_stage": stage,
+            "runtime_sha": runtime_sha,
+            "healthz_url": healthz_url,
+            "healthz_http": healthz_http,
+            "files_deployed": files_deployed,
+            "pruned": pruned,
+            "run_url": run_url,
+            "verdict": "PASS" if not failures else "FAIL",
+            "failures": failures,
+        }
+
+    # A matching old live Space is not proof that this invocation deployed it.
+    # Never promote failed, absent or ambiguous upstream evidence.
+    if deploy_result != "success":
+        failures.append("UPSTREAM_DEPLOY_NOT_SUCCESS")
+    if manifest_download_result != "success":
+        failures.append("DEPLOY_MANIFEST_DOWNLOAD_NOT_SUCCESS")
+    if failures:
+        return finish()
+    if not isinstance(manifest, dict):
+        failures.append("DEPLOY_MANIFEST_UNAVAILABLE_OR_INVALID")
+        return finish()
+
+    raw_oid = manifest.get("hf_commit_oid")
+    if not isinstance(raw_oid, str) or not SHA40.fullmatch(raw_oid) or raw_oid == "0" * 40:
+        failures.append("manifest.hf_commit_oid is not a nonzero 40-hex commit sha")
+    else:
+        created_oid = raw_oid
     if manifest.get("hf_repo") != space:
-        failures.append(f"manifest.hf_repo {manifest.get('hf_repo')!r} != {space!r}")
+        failures.append("manifest.hf_repo does not match canonical Space")
     if manifest.get("github_repo") != github_repo:
-        failures.append(
-            f"manifest.github_repo {manifest.get('github_repo')!r} != {github_repo!r}"
-        )
+        failures.append("manifest.github_repo does not match source repository")
     if manifest.get("ref") != source_sha:
-        failures.append(f"manifest.ref {manifest.get('ref')!r} != source sha {source_sha!r}")
+        failures.append("manifest.ref does not match source sha")
     if manifest.get("unresolved_sources") != []:
         failures.append("manifest has unresolved Dockerfile COPY sources")
+    if not isinstance(source_sha, str) or not SHA40.fullmatch(source_sha) or source_sha == "0" * 40:
+        failures.append("source sha is not a nonzero 40-hex commit sha")
+    if not isinstance(hub_oid_before, str) or not SHA40.fullmatch(hub_oid_before) or hub_oid_before == "0" * 40:
+        failures.append("pre-deploy Hub oid is not a nonzero 40-hex commit sha")
+    if failures:
+        return finish()
 
-    hub_oid = ""
+    files_deployed = manifest.get("files_deployed")
+    pruned = manifest.get("pruned")
+    provider_observation_attempted = True
     try:
         hub_oid = hub_head(fetch, space)
     except ContractError as exc:
@@ -184,8 +246,10 @@ def build_receipt(
     if new_commit and created_oid:
         try:
             commits = fetch_json(fetch, f"{HUB}/api/spaces/{space}/commits/main?limit=5")
+            if not isinstance(commits, list) or not all(isinstance(c, dict) for c in commits):
+                raise ContractError("Hub commit history has invalid shape")
             match = next(
-                (c for c in commits or [] if str(c.get("id") or "") == created_oid), None
+                (c for c in commits if c.get("id") == created_oid), None
             )
             commit_title = (match or {}).get("title")
             if not match:
@@ -202,7 +266,9 @@ def build_receipt(
     while True:
         try:
             info = fetch_json(fetch, f"{HUB}/api/spaces/{space}", retries=2, delay=2)
-            runtime = (info or {}).get("runtime") or {}
+            runtime = info.get("runtime") if isinstance(info, dict) else None
+            if not isinstance(runtime, dict):
+                raise ContractError("Hub runtime metadata has invalid shape")
             stage, runtime_sha = runtime.get("stage"), runtime.get("sha")
         except ContractError:
             stage = runtime_sha = None
@@ -225,42 +291,21 @@ def build_receipt(
     if healthz_http != 200:
         failures.append(f"GET {healthz_url} returned HTTP {healthz_http}")
 
-    stamp = now() if now else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {
-        "schema": "szl.hf-space-deploy-receipt/v1",
-        "ts": stamp,
-        "github_repo": github_repo,
-        "source_sha": source_sha,
-        "hf_repo": space,
-        "auth": auth,
-        "lock": lock,
-        "hub_oid_before": hub_oid_before or None,
-        "created_oid": created_oid or None,
-        "hub_oid": hub_oid or None,
-        "hub_oid_equals_created_oid": bool(hub_oid) and hub_oid == created_oid,
-        "new_commit": new_commit,
-        "hub_commit_title": commit_title,
-        "runtime_stage": stage,
-        "runtime_sha": runtime_sha,
-        "healthz_url": healthz_url,
-        "healthz_http": healthz_http,
-        "files_deployed": manifest.get("files_deployed"),
-        "pruned": manifest.get("pruned"),
-        "run_url": run_url,
-        "verdict": "PASS" if not failures else "FAIL",
-        "failures": failures,
-    }
+    return finish()
 
 
 def cmd_receipt(args: argparse.Namespace, fetch: Fetch) -> int:
-    try:
-        manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"::error::deploy manifest unavailable: {exc}")
-        manifest = {}
+    manifest = None
+    if args.deploy_result == "success" and args.manifest_download_result == "success":
+        try:
+            manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            print("::error::deploy manifest unavailable or invalid")
     receipt = build_receipt(
         fetch,
         manifest=manifest,
+        deploy_result=args.deploy_result,
+        manifest_download_result=args.manifest_download_result,
         space=args.space,
         github_repo=args.github_repo,
         source_sha=args.source_sha,
@@ -276,7 +321,7 @@ def cmd_receipt(args: argparse.Namespace, fetch: Fetch) -> int:
         with open(args.summary, "a", encoding="utf-8") as fh:
             fh.write(f"### {args.space} deploy receipt: {receipt['verdict']}\n\n")
             fh.write("| field | value |\n|---|---|\n")
-            for key in ("source_sha", "created_oid", "hub_oid", "hub_oid_equals_created_oid",
+            for key in ("deploy_result", "manifest_download_result", "provider_observation_attempted", "source_sha", "created_oid", "hub_oid", "hub_oid_equals_created_oid",
                         "new_commit", "runtime_stage", "runtime_sha", "healthz_http", "auth", "lock"):
                 fh.write(f"| `{key}` | `{receipt[key]}` |\n")
             for failure in receipt["failures"]:
@@ -299,6 +344,8 @@ def main(argv: list[str] | None = None, fetch: Fetch = http_fetch) -> int:
 
     r = sub.add_parser("receipt")
     r.add_argument("--manifest", required=True)
+    r.add_argument("--deploy-result", required=True)
+    r.add_argument("--manifest-download-result", required=True)
     r.add_argument("--space", required=True)
     r.add_argument("--github-repo", required=True)
     r.add_argument("--source-sha", required=True)
