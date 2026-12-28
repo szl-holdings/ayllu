@@ -48,7 +48,7 @@ jobs:
       hub_oid_before: ${{ steps.contract.outputs.hub_oid_before }}
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -78,7 +78,7 @@ jobs:
   deploy:
     name: Deploy the Dockerfile COPY set
     needs: plan
-    uses: szl-holdings/.github/.github/workflows/reusable-hf-deploy.yml@6c70b2675fa6b04fc4c85109fda52aeca3ec9f9f
+    uses: szl-holdings/.github/.github/workflows/reusable-hf-deploy.yml@0d8b6d2f2f4296ba95d21fcb11d279313fded790
     with:
       hf-repo: SZLHOLDINGS/ayllu
       ref: ${{ github.sha }}
@@ -100,7 +100,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Harden runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
