@@ -181,6 +181,8 @@ def _receipt(fetch, manifest=None, before=BEFORE):
     return R.build_receipt(
         fetch,
         manifest=manifest or _manifest(),
+        deploy_result="success",
+        manifest_download_result="success",
         space=SPACE,
         github_repo="szl-holdings/ayllu",
         source_sha=SRC,
