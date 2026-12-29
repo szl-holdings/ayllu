@@ -4,7 +4,7 @@
 # multi-arch OCI index Dependabot last resolved for that tag. The CPython release behind
 # a digest is its org.opencontainers.image.version annotation (read the index from
 # mirror.gcr.io). CI's space-python job tests the same minor (.github/workflows/ci.yml).
-FROM mirror.gcr.io/library/python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
+FROM mirror.gcr.io/library/python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=7860
